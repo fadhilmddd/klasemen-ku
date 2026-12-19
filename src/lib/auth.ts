@@ -7,8 +7,8 @@ export interface AuthUser {
 }
 
 /**
- * Cepat untuk UI Server Components: memverifikasi JWT via getClaims() dan
- * di-deduplikasi per request dengan React.cache().
+ * Verifikasi JWT lokal cepat (JWKS) + deduplikasi per request dengan React.cache().
+ * Keamanan data tetap dijaga penuh oleh Row Level Security (auth.uid()) di PostgreSQL.
  */
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const supabase = await createClient();
@@ -22,17 +22,10 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   };
 });
 
-/**
- * Ketat untuk mutasi (Server Actions): verifikasi langsung ke Supabase Auth server.
- */
-export async function requireAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export async function requireAdmin(): Promise<AuthUser> {
+  const user = await getCurrentUser();
   if (!user) {
-    throw new Error("Akses ditolak. Silakan login sebagai Admin terlebih dahulu.");
+    throw new Error("Akses ditolak. Silakan login terlebih dahulu.");
   }
   return user;
 }

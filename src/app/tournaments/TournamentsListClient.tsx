@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
@@ -31,7 +30,6 @@ interface TournamentsListClientProps {
 type FilterStatus = "all" | "ongoing" | "completed";
 
 export function TournamentsListClient({ tournaments, isAdmin }: TournamentsListClientProps) {
-  const router = useRouter();
   const [filter, setFilter] = useState<FilterStatus>("all");
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -76,7 +74,6 @@ export function TournamentsListClient({ tournaments, isAdmin }: TournamentsListC
       }
       setEditing(null);
       showToast("ok", "Turnamen berhasil diperbarui!");
-      router.refresh();
     });
   }
 
@@ -97,7 +94,6 @@ export function TournamentsListClient({ tournaments, isAdmin }: TournamentsListC
           ? `"${t.title}" ditandai SELESAI!`
           : `"${t.title}" dibuka kembali (LIVE).`
       );
-      router.refresh();
     });
   }
 
@@ -112,7 +108,6 @@ export function TournamentsListClient({ tournaments, isAdmin }: TournamentsListC
       }
       setDeleting(null);
       showToast("ok", `Turnamen "${title}" dihapus.`);
-      router.refresh();
     });
   }
 
@@ -195,6 +190,9 @@ export function TournamentsListClient({ tournaments, isAdmin }: TournamentsListC
                             SELESAI
                           </span>
                         )}
+                        <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                          {t.format === "knockout" ? "KNOCKOUT" : "GRUP"}
+                        </span>
                         <span className="inline-flex items-center gap-1 text-xs text-text-muted">
                           <Calendar className="size-3.5" />
                           {formatDateId(t.date)}

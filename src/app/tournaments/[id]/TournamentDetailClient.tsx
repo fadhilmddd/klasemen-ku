@@ -2,7 +2,6 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -29,8 +28,10 @@ import {
   updateTournamentAction,
 } from "@/app/actions/tournaments";
 import { ExportImageButton } from "@/components/ExportImageButton";
+import { KnockoutBracketView } from "@/components/KnockoutBracketView";
 import { StandingsTable } from "@/components/StandingsTable";
-import { exportTournamentStandingsPng } from "@/lib/export-image";
+import { getKnockoutChampion } from "@/lib/bracket";
+import { exportKnockoutBracketPng, exportTournamentStandingsPng } from "@/lib/export-image";
 import { formatDateId, getPlayerDisplayName } from "@/lib/format";
 import { isMatchPlayed } from "@/lib/standings";
 import type { Match, Player, StandingRow, Tournament } from "@/lib/types";
@@ -54,7 +55,6 @@ export function TournamentDetailClient({
   standings,
   isAdmin,
 }: TournamentDetailClientProps) {
-  const router = useRouter();
   const [activeTab, setActiveTab] = useState<DetailTab>("standings");
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -63,6 +63,8 @@ export function TournamentDetailClient({
   const [editingMatch, setEditingMatch] = useState<Match | null>(null);
   const [editHomeScore, setEditHomeScore] = useState<number>(0);
   const [editAwayScore, setEditAwayScore] = useState<number>(0);
+  const [editHomePenalties, setEditHomePenalties] = useState<number>(0);
+  const [editAwayPenalties, setEditAwayPenalties] = useState<number>(0);
 
   // Bottom sheet: tambah match & input skor cepat
   const [showNewMatchSheet, setShowNewMatchSheet] = useState(false);
@@ -101,6 +103,7 @@ export function TournamentDetailClient({
     return allActivePlayers.filter((p) => !currentIds.has(p.id));
   }, [allActivePlayers, players]);
 
+  const isKnockout = tournament.format === "knockout";
   const isOngoing = tournament.status === "ongoing";
   const monthKey = tournament.date.slice(0, 7);
 
@@ -118,6 +121,8 @@ export function TournamentDetailClient({
     setEditingMatch(match);
     setEditHomeScore(match.home_score ?? 0);
     setEditAwayScore(match.away_score ?? 0);
+    setEditHomePenalties(match.home_penalties ?? 0);
+    setEditAwayPenalties(match.away_penalties ?? 0);
   }
 
   function openNewMatchModal() {
@@ -131,20 +136,27 @@ export function TournamentDetailClient({
 
   function handleSaveMatchScore() {
     if (!editingMatch) return;
+    const needsPenalties = editingMatch.stage === "knockout" && editHomeScore === editAwayScore;
     startTransition(async () => {
       const res = await updateMatchScoreAction({
         matchId: editingMatch.id,
         tournamentId: tournament.id,
         homeScore: editHomeScore,
         awayScore: editAwayScore,
+        homePenalties: needsPenalties ? editHomePenalties : null,
+        awayPenalties: needsPenalties ? editAwayPenalties : null,
       });
       if (!res.ok) {
         showToast("error", res.error ?? "Gagal menyimpan skor.");
         return;
       }
       setEditingMatch(null);
-      showToast("ok", "Skor tersimpan & klasemen diperbarui!");
-      router.refresh();
+      showToast(
+        "ok",
+        editingMatch.stage === "knockout"
+          ? "Skor tersimpan & bagan diperbarui!"
+          : "Skor tersimpan & klasemen diperbarui!"
+      );
     });
   }
 
@@ -163,7 +175,6 @@ export function TournamentDetailClient({
       }
       setEditingMatch(null);
       showToast("ok", "Skor direset ke belum dimainkan.");
-      router.refresh();
     });
   }
 
@@ -180,7 +191,6 @@ export function TournamentDetailClient({
       }
       setEditingMatch(null);
       showToast("ok", "Pertandingan dihapus.");
-      router.refresh();
     });
   }
 
@@ -200,7 +210,6 @@ export function TournamentDetailClient({
       }
       setShowNewMatchSheet(false);
       showToast("ok", newWithScore ? "Skor match baru tersimpan!" : "Match ditambahkan ke jadwal.");
-      router.refresh();
     });
   }
 
@@ -213,7 +222,6 @@ export function TournamentDetailClient({
       }
       setActiveTab("matches");
       showToast("ok", `${res.data?.count ?? 0} pertandingan otomatis dibuat!`);
-      router.refresh();
     });
   }
 
@@ -231,7 +239,6 @@ export function TournamentDetailClient({
       }
       setShowSettingsSheet(false);
       showToast("ok", "Info turnamen diperbarui.");
-      router.refresh();
     });
   }
 
@@ -253,7 +260,6 @@ export function TournamentDetailClient({
           ? "Turnamen ditandai SELESAI! Juara tercatat di Rekap Bulanan."
           : "Turnamen dibuka kembali."
       );
-      router.refresh();
     });
   }
 
@@ -268,7 +274,6 @@ export function TournamentDetailClient({
         return;
       }
       showToast("ok", "Peserta ditambahkan ke turnamen.");
-      router.refresh();
     });
   }
 
@@ -290,7 +295,6 @@ export function TournamentDetailClient({
       }
       setQuickPlayerName("");
       showToast("ok", `${created.data.name} ikut bergabung!`);
-      router.refresh();
     });
   }
 
@@ -304,8 +308,8 @@ export function TournamentDetailClient({
   }
 
   function renderMatchCard(match: Match) {
-    const home = playerMap.get(match.home_player_id);
-    const away = playerMap.get(match.away_player_id);
+    const home = match.home_player_id ? playerMap.get(match.home_player_id) : null;
+    const away = match.away_player_id ? playerMap.get(match.away_player_id) : null;
     const played = isMatchPlayed(match);
 
     return (
@@ -339,7 +343,14 @@ export function TournamentDetailClient({
     );
   }
 
-  const champion = !isOngoing && playedMatches.length > 0 ? standings[0] : null;
+  const knockoutChampion = isKnockout ? getKnockoutChampion(matches, players) : null;
+  const champion = isKnockout
+    ? knockoutChampion
+      ? { player: knockoutChampion, points: null as number | null }
+      : null
+    : !isOngoing && playedMatches.length > 0 && standings[0]
+      ? { player: standings[0].player, points: standings[0].points }
+      : null;
 
   return (
     <main className={`flex flex-1 flex-col gap-5 pt-5 ${isAdmin ? "pb-28" : "pb-10"}`}>
@@ -382,11 +393,13 @@ export function TournamentDetailClient({
             <ExportImageButton
               label="PNG"
               onExport={() =>
-                exportTournamentStandingsPng({
-                  tournament,
-                  standings,
-                  playedMatchCount: playedMatches.length,
-                })
+                isKnockout
+                  ? exportKnockoutBracketPng({ tournament, players, matches })
+                  : exportTournamentStandingsPng({
+                      tournament,
+                      standings,
+                      playedMatchCount: playedMatches.length,
+                    })
               }
             />
             {isAdmin && (
@@ -407,37 +420,51 @@ export function TournamentDetailClient({
           </div>
         </div>
 
-        {/* Segmented pill tabs: KLASEMEN | PERTANDINGAN | REKAP BULAN */}
-        <nav className="grid grid-cols-3 rounded-full border border-border bg-surface-2 p-1 text-xs font-bold uppercase tracking-wider">
-          <button
-            type="button"
-            onClick={() => setActiveTab("standings")}
-            className={`rounded-full py-2.5 text-center transition-colors ${
-              activeTab === "standings"
-                ? "bg-primary text-primary-fg shadow-glow"
-                : "text-text-muted hover:text-text"
-            }`}
-          >
-            Klasemen
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("matches")}
-            className={`rounded-full py-2.5 text-center transition-colors ${
-              activeTab === "matches"
-                ? "bg-primary text-primary-fg shadow-glow"
-                : "text-text-muted hover:text-text"
-            }`}
-          >
-            Match ({matches.length})
-          </button>
-          <Link
-            href={`/recap?month=${monthKey}`}
-            className="rounded-full py-2.5 text-center text-text-muted transition-colors hover:text-text"
-          >
-            Rekap Bulan
-          </Link>
-        </nav>
+        {/* Segmented pill tabs */}
+        {isKnockout ? (
+          <nav className="grid grid-cols-2 rounded-full border border-border bg-surface-2 p-1 text-xs font-bold uppercase tracking-wider">
+            <span className="rounded-full bg-primary py-2.5 text-center text-primary-fg shadow-glow">
+              Bracket Knockout
+            </span>
+            <Link
+              href={`/recap?month=${monthKey}`}
+              className="rounded-full py-2.5 text-center text-text-muted transition-colors hover:text-text"
+            >
+              Rekap Bulan
+            </Link>
+          </nav>
+        ) : (
+          <nav className="grid grid-cols-3 rounded-full border border-border bg-surface-2 p-1 text-xs font-bold uppercase tracking-wider">
+            <button
+              type="button"
+              onClick={() => setActiveTab("standings")}
+              className={`rounded-full py-2.5 text-center transition-colors ${
+                activeTab === "standings"
+                  ? "bg-primary text-primary-fg shadow-glow"
+                  : "text-text-muted hover:text-text"
+              }`}
+            >
+              Klasemen
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("matches")}
+              className={`rounded-full py-2.5 text-center transition-colors ${
+                activeTab === "matches"
+                  ? "bg-primary text-primary-fg shadow-glow"
+                  : "text-text-muted hover:text-text"
+              }`}
+            >
+              Match ({matches.length})
+            </button>
+            <Link
+              href={`/recap?month=${monthKey}`}
+              className="rounded-full py-2.5 text-center text-text-muted transition-colors hover:text-text"
+            >
+              Rekap Bulan
+            </Link>
+          </nav>
+        )}
 
         {/* Bar Aksi Cepat Admin: Edit, Selesaikan/Buka, Hapus */}
         {isAdmin && (
@@ -522,13 +549,23 @@ export function TournamentDetailClient({
               </p>
             </div>
           </div>
-          <span className="font-display text-2xl font-bold text-warning tabular-nums">
-            {champion.points} PTS
-          </span>
+          {champion.points !== null && (
+            <span className="font-display text-2xl font-bold text-warning tabular-nums">
+              {champion.points} PTS
+            </span>
+          )}
         </div>
       )}
 
-      {activeTab === "standings" ? (
+      {isKnockout ? (
+        <KnockoutBracketView
+          matches={matches}
+          players={players}
+          knockoutSize={tournament.knockout_size ?? 4}
+          isAdmin={isAdmin}
+          onSelectMatch={openScoreEditor}
+        />
+      ) : activeTab === "standings" ? (
         <div className="flex flex-col gap-5">
           <StandingsTable
             rows={standings}
@@ -658,8 +695,8 @@ export function TournamentDetailClient({
         </div>
       )}
 
-      {/* Sticky Bottom CTA khusus Admin */}
-      {isAdmin && (
+      {/* Sticky Bottom CTA khusus Admin (mode Grup) */}
+      {isAdmin && !isKnockout && (
         <div className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-[480px] bg-gradient-to-t from-bg via-bg/95 to-transparent px-4 pb-5 pt-4">
           {isOngoing ? (
             <button
@@ -710,16 +747,49 @@ export function TournamentDetailClient({
 
             <div className="grid grid-cols-2 gap-4">
               <ScoreStepper
-                label={playerMap.get(editingMatch.home_player_id)?.name ?? "Home"}
+                label={
+                  (editingMatch.home_player_id
+                    ? playerMap.get(editingMatch.home_player_id)?.name
+                    : null) ?? "Home"
+                }
                 value={editHomeScore}
                 onChange={setEditHomeScore}
               />
               <ScoreStepper
-                label={playerMap.get(editingMatch.away_player_id)?.name ?? "Away"}
+                label={
+                  (editingMatch.away_player_id
+                    ? playerMap.get(editingMatch.away_player_id)?.name
+                    : null) ?? "Away"
+                }
                 value={editAwayScore}
                 onChange={setEditAwayScore}
               />
             </div>
+
+            {editingMatch.stage === "knockout" && editHomeScore === editAwayScore && (
+              <div className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3.5">
+                <p className="mb-2.5 text-center font-display text-sm font-bold uppercase tracking-wider text-warning">
+                  Skor Seri — Isi Adu Penalti
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <ScoreStepper
+                    label="Penalti 1"
+                    value={editHomePenalties}
+                    onChange={setEditHomePenalties}
+                  />
+                  <ScoreStepper
+                    label="Penalti 2"
+                    value={editAwayPenalties}
+                    onChange={setEditAwayPenalties}
+                  />
+                </div>
+                {editHomePenalties === editAwayPenalties && (
+                  <p className="mt-2 text-center text-xs text-danger">
+                    Skor penalti harus ada pemenang (tidak boleh seri).
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="mt-5 flex flex-col gap-2.5">
               <button
@@ -741,15 +811,17 @@ export function TournamentDetailClient({
                   <RotateCcw className="size-3.5" />
                   Reset Skor
                 </button>
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={handleDeleteMatch}
-                  className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-danger/40 bg-danger/10 text-xs font-semibold text-danger hover:bg-danger/20 disabled:opacity-40"
-                >
-                  <Trash2 className="size-3.5" />
-                  Hapus Match
-                </button>
+                {editingMatch.stage !== "knockout" && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={handleDeleteMatch}
+                    className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-danger/40 bg-danger/10 text-xs font-semibold text-danger hover:bg-danger/20 disabled:opacity-40"
+                  >
+                    <Trash2 className="size-3.5" />
+                    Hapus Match
+                  </button>
+                )}
               </div>
             </div>
           </div>

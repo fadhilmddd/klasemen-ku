@@ -4,29 +4,17 @@ import { ArrowRight, Calendar, Plus, Trophy, Users } from "lucide-react";
 import { ContentSkeleton } from "@/components/LoadingSkeleton";
 import { StandingsTable } from "@/components/StandingsTable";
 import { getCurrentUser } from "@/lib/auth";
-import { formatDateId, formatMonthId, getCurrentMonthKey } from "@/lib/format";
-import {
-  getMonthlyRecapData,
-  getTournamentDetail,
-  getTournamentSummaries,
-} from "@/lib/queries";
+import { formatDateId, formatMonthId } from "@/lib/format";
+import { getDashboardData } from "@/lib/queries";
 import { isMatchPlayed } from "@/lib/standings";
 
 async function HomeContent() {
-  const user = await getCurrentUser();
-  const currentMonth = getCurrentMonthKey();
-  const [summaries, monthlyRecap] = await Promise.all([
-    getTournamentSummaries(),
-    getMonthlyRecapData(currentMonth),
+  const [user, { totalTournaments, featuredDetail, monthlyRecap }] = await Promise.all([
+    getCurrentUser(),
+    getDashboardData(),
   ]);
 
   const isAdmin = Boolean(user);
-  const featuredSummary =
-    summaries.find((t) => t.status === "ongoing") ?? summaries[0] ?? null;
-  const featuredDetail = featuredSummary
-    ? await getTournamentDetail(featuredSummary.id)
-    : null;
-
   const playedCount = featuredDetail
     ? featuredDetail.matches.filter(isMatchPlayed).length
     : 0;
@@ -66,12 +54,31 @@ async function HomeContent() {
             </Link>
           </div>
 
-          <StandingsTable
-            rows={featuredDetail.standings}
-            title="Klasemen Grup"
-            isCompleted={featuredDetail.tournament.status === "completed"}
-            hasPlayedMatches={playedCount > 0}
-          />
+          {featuredDetail.tournament.format === "knockout" ? (
+            <div className="hud-card flex items-center justify-between gap-3 p-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                  Format Knockout · Sistem Gugur
+                </p>
+                <p className="mt-1 text-sm text-text-muted">
+                  {featuredDetail.players.length} pemain &bull; {playedCount} match selesai
+                </p>
+              </div>
+              <Link
+                href={`/tournaments/${featuredDetail.tournament.id}`}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-3.5 font-display text-sm font-bold uppercase tracking-wider text-primary-fg shadow-glow"
+              >
+                Lihat Bagan
+              </Link>
+            </div>
+          ) : (
+            <StandingsTable
+              rows={featuredDetail.standings}
+              title="Klasemen Grup"
+              isCompleted={featuredDetail.tournament.status === "completed"}
+              hasPlayedMatches={playedCount > 0}
+            />
+          )}
         </section>
       ) : (
         <section className="hud-card flex flex-col items-center gap-2.5 p-7 text-center">
@@ -129,13 +136,13 @@ async function HomeContent() {
       </Link>
 
       {/* Akses Cepat */}
-      {summaries.length > 1 && (
+      {totalTournaments > 1 && (
         <div className="flex justify-center">
           <Link
             href="/tournaments"
             className="text-xs font-semibold uppercase tracking-wider text-text-muted transition-colors hover:text-primary"
           >
-            Lihat semua {summaries.length} turnamen &rarr;
+            Lihat semua {totalTournaments} turnamen &rarr;
           </Link>
         </div>
       )}

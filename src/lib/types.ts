@@ -1,4 +1,6 @@
 export type TournamentStatus = "ongoing" | "completed";
+export type TournamentFormat = "group" | "knockout";
+export type MatchStage = "group" | "knockout";
 
 export interface Player {
   id: string;
@@ -13,6 +15,8 @@ export interface Tournament {
   title: string;
   date: string; // YYYY-MM-DD
   status: TournamentStatus;
+  format: TournamentFormat;
+  knockout_size: number | null;
   created_by: string | null;
   created_at: string;
 }
@@ -20,11 +24,17 @@ export interface Tournament {
 export interface Match {
   id: string;
   tournament_id: string;
-  home_player_id: string;
-  away_player_id: string;
+  home_player_id: string | null;
+  away_player_id: string | null;
   home_score: number | null;
   away_score: number | null;
+  home_penalties: number | null;
+  away_penalties: number | null;
+  stage: MatchStage;
   round: number | null;
+  bracket_position: number | null;
+  next_match_id: string | null;
+  next_match_slot: "home" | "away" | null;
   played_at: string | null;
   created_at: string;
 }

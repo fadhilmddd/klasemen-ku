@@ -1,3 +1,4 @@
+import { getKnockoutChampion, getMatchWinnerId } from "./bracket";
 import type {
   FormResult,
   Match,
@@ -38,12 +39,14 @@ export function calculateStandings(players: Player[], matches: Match[]): Standin
 
   for (const match of matches) {
     if (!isMatchPlayed(match)) continue;
+    if (!match.home_player_id || !match.away_player_id) continue;
     const home = map.get(match.home_player_id);
     const away = map.get(match.away_player_id);
     if (!home || !away) continue;
 
     const hs = match.home_score!;
     const as = match.away_score!;
+    const winnerId = getMatchWinnerId(match);
 
     home.played += 1;
     away.played += 1;
@@ -52,11 +55,11 @@ export function calculateStandings(players: Player[], matches: Match[]): Standin
     away.goalsFor += as;
     away.goalsAgainst += hs;
 
-    if (hs > as) {
+    if (winnerId === match.home_player_id) {
       home.won += 1;
       home.points += 3;
       away.lost += 1;
-    } else if (hs < as) {
+    } else if (winnerId === match.away_player_id) {
       away.won += 1;
       away.points += 3;
       home.lost += 1;
@@ -145,10 +148,13 @@ export function calculateMonthlyStandings(params: {
     totalMatchesPlayed += playedMatches.length;
 
     const tStandings = calculateStandings(tPlayers, tMatches);
-    const championId =
-      tournament.status === "completed" && playedMatches.length > 0 && tStandings.length > 0
-        ? tStandings[0].player.id
-        : null;
+    let championId: string | null = null;
+    if (tournament.format === "knockout") {
+      const champ = getKnockoutChampion(tMatches, tPlayers);
+      championId = champ?.id ?? null;
+    } else if (tournament.status === "completed" && playedMatches.length > 0 && tStandings.length > 0) {
+      championId = tStandings[0].player.id;
+    }
 
     for (const row of tStandings) {
       const existing = agg.get(row.player.id) ?? {
@@ -284,7 +290,12 @@ export function calculatePlayerProfile(params: {
     const tMatches = matchesByTournament.get(tournament.id) ?? [];
     const playedMatches = tMatches.filter(isMatchPlayed);
 
-    if (tournament.status === "completed" && playedMatches.length > 0) {
+    if (tournament.format === "knockout") {
+      const champ = getKnockoutChampion(tMatches, tPlayers);
+      if (champ?.id === player.id) {
+        championships += 1;
+      }
+    } else if (tournament.status === "completed" && playedMatches.length > 0) {
       const tStandings = calculateStandings(tPlayers, tMatches);
       if (tStandings[0]?.player.id === player.id) {
         championships += 1;
@@ -292,6 +303,7 @@ export function calculatePlayerProfile(params: {
     }
 
     for (const m of playedMatches) {
+      if (!m.home_player_id || !m.away_player_id) continue;
       const isHome = m.home_player_id === player.id;
       const isAway = m.away_player_id === player.id;
       if (!isHome && !isAway) continue;
@@ -300,12 +312,13 @@ export function calculatePlayerProfile(params: {
       const opponentScore = isHome ? m.away_score! : m.home_score!;
       const opponentId = isHome ? m.away_player_id : m.home_player_id;
       const opponent = allPlayersMap.get(opponentId);
+      const winnerId = getMatchWinnerId(m);
 
       let result: FormResult = "D";
-      if (playerScore > opponentScore) {
+      if (winnerId === player.id) {
         result = "W";
         won += 1;
-      } else if (playerScore < opponentScore) {
+      } else if (winnerId && winnerId !== player.id) {
         result = "L";
         lost += 1;
       } else {

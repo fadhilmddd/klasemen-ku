@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getKnockoutChampion } from "./bracket";
 import { getCurrentMonthKey, getMonthDateRange, isValidMonthKey } from "./format";
 import {
   calculateMonthlyStandings,
@@ -15,6 +16,10 @@ import type {
   TournamentDetail,
   TournamentSummary,
 } from "./types";
+
+const TOURNAMENT_SELECT = "id, title, date, status, format, knockout_size, created_by, created_at";
+const MATCH_SELECT =
+  "id, tournament_id, home_player_id, away_player_id, home_score, away_score, home_penalties, away_penalties, stage, round, bracket_position, next_match_id, next_match_slot, played_at, created_at";
 
 export async function getPlayers(includeInactive = true): Promise<Player[]> {
   const supabase = await createClient();
@@ -39,15 +44,11 @@ export async function getTournamentSummaries(): Promise<TournamentSummary[]> {
   const [tournamentsRes, participantsRes, matchesRes, playersRes] = await Promise.all([
     supabase
       .from("tournaments")
-      .select("id, title, date, status, created_by, created_at")
+      .select(TOURNAMENT_SELECT)
       .order("date", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase.from("tournament_players").select("tournament_id, player_id"),
-    supabase
-      .from("matches")
-      .select(
-        "id, tournament_id, home_player_id, away_player_id, home_score, away_score, round, played_at, created_at"
-      ),
+    supabase.from("matches").select(MATCH_SELECT),
     supabase.from("players").select("id, name, nickname, is_active, created_at"),
   ]);
 
@@ -82,6 +83,8 @@ export async function getTournamentSummaries(): Promise<TournamentSummary[]> {
     const tMatches = matchesByTournament.get(t.id) ?? [];
     const playedCount = tMatches.filter(isMatchPlayed).length;
     const standings = calculateStandings(tPlayers, tMatches);
+    const knockoutChamp =
+      t.format === "knockout" ? getKnockoutChampion(tMatches, tPlayers) : null;
     const topPlayer = playedCount > 0 && standings[0] ? standings[0].player.name : null;
 
     return {
@@ -89,8 +92,13 @@ export async function getTournamentSummaries(): Promise<TournamentSummary[]> {
       playerCount: tPlayers.length,
       playedMatchCount: playedCount,
       totalMatchCount: tMatches.length,
-      leaderName: topPlayer,
-      championName: t.status === "completed" ? topPlayer : null,
+      leaderName: t.format === "knockout" ? knockoutChamp?.name ?? null : topPlayer,
+      championName:
+        t.format === "knockout"
+          ? knockoutChamp?.name ?? null
+          : t.status === "completed"
+            ? topPlayer
+            : null,
     };
   });
 }
@@ -100,7 +108,7 @@ export async function getTournamentDetail(id: string): Promise<TournamentDetail 
 
   const { data: tournament, error: tError } = await supabase
     .from("tournaments")
-    .select("id, title, date, status, created_by, created_at")
+    .select(TOURNAMENT_SELECT)
     .eq("id", id)
     .maybeSingle();
 
@@ -114,11 +122,10 @@ export async function getTournamentDetail(id: string): Promise<TournamentDetail 
       .eq("tournament_id", id),
     supabase
       .from("matches")
-      .select(
-        "id, tournament_id, home_player_id, away_player_id, home_score, away_score, round, played_at, created_at"
-      )
+      .select(MATCH_SELECT)
       .eq("tournament_id", id)
       .order("round", { ascending: true, nullsFirst: false })
+      .order("bracket_position", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true }),
   ]);
 
@@ -174,7 +181,7 @@ export async function getMonthlyRecapData(requestedMonth?: string): Promise<Mont
 
   const { data: tournamentsData, error: tError } = await supabase
     .from("tournaments")
-    .select("id, title, date, status, created_by, created_at")
+    .select(TOURNAMENT_SELECT)
     .gte("date", start)
     .lte("date", end)
     .order("date", { ascending: false })
@@ -206,12 +213,7 @@ export async function getMonthlyRecapData(requestedMonth?: string): Promise<Mont
       .from("tournament_players")
       .select("tournament_id, players(id, name, nickname, is_active, created_at)")
       .in("tournament_id", tournamentIds),
-    supabase
-      .from("matches")
-      .select(
-        "id, tournament_id, home_player_id, away_player_id, home_score, away_score, round, played_at, created_at"
-      )
-      .in("tournament_id", tournamentIds),
+    supabase.from("matches").select(MATCH_SELECT).in("tournament_id", tournamentIds),
   ]);
 
   if (tpRes.error) throw new Error(tpRes.error.message);
@@ -244,6 +246,8 @@ export async function getMonthlyRecapData(requestedMonth?: string): Promise<Mont
     const tMatches = matchesByTournament.get(t.id) ?? [];
     const playedCount = tMatches.filter(isMatchPlayed).length;
     const tStandings = calculateStandings(tPlayers, tMatches);
+    const knockoutChamp =
+      t.format === "knockout" ? getKnockoutChampion(tMatches, tPlayers) : null;
     const topPlayer = playedCount > 0 && tStandings[0] ? tStandings[0].player.name : null;
 
     return {
@@ -251,8 +255,13 @@ export async function getMonthlyRecapData(requestedMonth?: string): Promise<Mont
       playerCount: tPlayers.length,
       playedMatchCount: playedCount,
       totalMatchCount: tMatches.length,
-      leaderName: topPlayer,
-      championName: t.status === "completed" ? topPlayer : null,
+      leaderName: t.format === "knockout" ? knockoutChamp?.name ?? null : topPlayer,
+      championName:
+        t.format === "knockout"
+          ? knockoutChamp?.name ?? null
+          : t.status === "completed"
+            ? topPlayer
+            : null,
     };
   });
 
@@ -281,14 +290,10 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfileD
   const [tournamentsRes, tpRes, matchesRes, allPlayersRes] = await Promise.all([
     supabase
       .from("tournaments")
-      .select("id, title, date, status, created_by, created_at")
+      .select(TOURNAMENT_SELECT)
       .order("date", { ascending: false }),
     supabase.from("tournament_players").select("tournament_id, player_id"),
-    supabase
-      .from("matches")
-      .select(
-        "id, tournament_id, home_player_id, away_player_id, home_score, away_score, round, played_at, created_at"
-      ),
+    supabase.from("matches").select(MATCH_SELECT),
     supabase.from("players").select("id, name, nickname, is_active, created_at"),
   ]);
 
@@ -325,4 +330,120 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfileD
     matchesByTournament,
     allPlayersMap,
   });
+}
+
+export async function getDashboardData(): Promise<{
+  totalTournaments: number;
+  featuredDetail: TournamentDetail | null;
+  monthlyRecap: MonthlyRecapData;
+}> {
+  const supabase = await createClient();
+  const currentMonth = getCurrentMonthKey();
+
+  // 1x roundtrip paralel untuk seluruh data dashboard
+  const [tournamentsRes, participantsRes, matchesRes, playersRes] = await Promise.all([
+    supabase
+      .from("tournaments")
+      .select(TOURNAMENT_SELECT)
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false }),
+    supabase.from("tournament_players").select("tournament_id, player_id"),
+    supabase
+      .from("matches")
+      .select(MATCH_SELECT)
+      .order("round", { ascending: true, nullsFirst: false })
+      .order("bracket_position", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: true }),
+    supabase.from("players").select("id, name, nickname, is_active, created_at"),
+  ]);
+
+  if (tournamentsRes.error) throw new Error(tournamentsRes.error.message);
+  if (participantsRes.error) throw new Error(participantsRes.error.message);
+  if (matchesRes.error) throw new Error(matchesRes.error.message);
+  if (playersRes.error) throw new Error(playersRes.error.message);
+
+  const tournaments = (tournamentsRes.data ?? []) as Tournament[];
+  const playerMap = new Map<string, Player>();
+  for (const p of (playersRes.data ?? []) as Player[]) {
+    playerMap.set(p.id, p);
+  }
+
+  const playersByTournament = new Map<string, Player[]>();
+  for (const row of participantsRes.data ?? []) {
+    const p = playerMap.get(row.player_id);
+    if (!p) continue;
+    const arr = playersByTournament.get(row.tournament_id) ?? [];
+    arr.push(p);
+    playersByTournament.set(row.tournament_id, arr);
+  }
+
+  const matchesByTournament = new Map<string, Match[]>();
+  for (const m of (matchesRes.data ?? []) as Match[]) {
+    const arr = matchesByTournament.get(m.tournament_id) ?? [];
+    arr.push(m);
+    matchesByTournament.set(m.tournament_id, arr);
+  }
+
+  const featuredTournament =
+    tournaments.find((t) => t.status === "ongoing") ?? tournaments[0] ?? null;
+
+  let featuredDetail: TournamentDetail | null = null;
+  if (featuredTournament) {
+    const fPlayers = [...(playersByTournament.get(featuredTournament.id) ?? [])].sort((a, b) =>
+      a.name.localeCompare(b.name, "id")
+    );
+    const fMatches = matchesByTournament.get(featuredTournament.id) ?? [];
+    featuredDetail = {
+      tournament: featuredTournament,
+      players: fPlayers,
+      matches: fMatches,
+      standings: calculateStandings(fPlayers, fMatches),
+    };
+  }
+
+  const { start, end } = getMonthDateRange(currentMonth);
+  const monthTournaments = tournaments.filter((t) => t.date >= start && t.date <= end);
+
+  const { standings, highlights, totalMatchesPlayed } = calculateMonthlyStandings({
+    tournaments: monthTournaments,
+    playersByTournament,
+    matchesByTournament,
+  });
+
+  const monthSummaries: TournamentSummary[] = monthTournaments.map((t) => {
+    const tPlayers = playersByTournament.get(t.id) ?? [];
+    const tMatches = matchesByTournament.get(t.id) ?? [];
+    const playedCount = tMatches.filter(isMatchPlayed).length;
+    const tStandings = calculateStandings(tPlayers, tMatches);
+    const knockoutChamp =
+      t.format === "knockout" ? getKnockoutChampion(tMatches, tPlayers) : null;
+    const topPlayer = playedCount > 0 && tStandings[0] ? tStandings[0].player.name : null;
+
+    return {
+      ...t,
+      playerCount: tPlayers.length,
+      playedMatchCount: playedCount,
+      totalMatchCount: tMatches.length,
+      leaderName: t.format === "knockout" ? knockoutChamp?.name ?? null : topPlayer,
+      championName:
+        t.format === "knockout"
+          ? knockoutChamp?.name ?? null
+          : t.status === "completed"
+            ? topPlayer
+            : null,
+    };
+  });
+
+  return {
+    totalTournaments: tournaments.length,
+    featuredDetail,
+    monthlyRecap: {
+      month: currentMonth,
+      availableMonths: [currentMonth],
+      tournaments: monthSummaries,
+      standings,
+      highlights,
+      totalMatchesPlayed,
+    },
+  };
 }

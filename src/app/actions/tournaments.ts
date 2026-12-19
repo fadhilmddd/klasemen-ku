@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
+import { buildKnockoutBracket, getMatchWinnerId } from "@/lib/bracket";
 import { generateRoundRobinPairs } from "@/lib/standings";
 import { createClient } from "@/lib/supabase/server";
+import type { TournamentFormat } from "@/lib/types";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -13,20 +15,27 @@ export interface ActionResult<T = undefined> {
   data?: T;
 }
 
-const createTournamentSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Judul turnamen wajib diisi.")
-    .max(100, "Judul turnamen maksimal 100 karakter."),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal turnamen tidak valid."),
-  playerIds: z.array(z.string().uuid()).min(2, "Pilih minimal 2 pemain."),
-  autoGenerateSchedule: z.boolean().default(false),
-});
+const createTournamentSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, "Judul turnamen wajib diisi.")
+      .max(100, "Judul turnamen maksimal 100 karakter."),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal turnamen tidak valid."),
+    format: z.enum(["group", "knockout"]).default("group"),
+    playerIds: z.array(z.string().uuid()).min(2, "Pilih minimal 2 pemain."),
+    autoGenerateSchedule: z.boolean().default(false),
+  })
+  .refine((data) => data.format !== "knockout" || data.playerIds.length <= 16, {
+    message: "Format Knockout maksimal 16 pemain.",
+    path: ["playerIds"],
+  });
 
 export async function createTournamentAction(input: {
   title: string;
   date: string;
+  format?: TournamentFormat;
   playerIds: string[];
   autoGenerateSchedule: boolean;
 }): Promise<ActionResult<{ id: string }>> {
@@ -37,6 +46,7 @@ export async function createTournamentAction(input: {
     const uniquePlayerIds = Array.from(new Set(input.playerIds));
     const parsed = createTournamentSchema.safeParse({
       ...input,
+      format: input.format ?? "group",
       playerIds: uniquePlayerIds,
     });
 
@@ -45,6 +55,10 @@ export async function createTournamentAction(input: {
     }
 
     const supabase = await createClient();
+    const isKnockout = parsed.data.format === "knockout";
+    const tempBracket = isKnockout
+      ? buildKnockoutBracket("00000000-0000-0000-0000-000000000000", parsed.data.playerIds)
+      : null;
 
     const { data: tournament, error: tError } = await supabase
       .from("tournaments")
@@ -52,6 +66,8 @@ export async function createTournamentAction(input: {
         title: parsed.data.title,
         date: parsed.data.date,
         status: "ongoing",
+        format: parsed.data.format,
+        knockout_size: tempBracket ? tempBracket.bracketSize : null,
         created_by: user.id,
       })
       .select("id")
@@ -74,23 +90,34 @@ export async function createTournamentAction(input: {
       return { ok: false, error: `Gagal menambahkan peserta: ${tpError.message}` };
     }
 
-    if (parsed.data.autoGenerateSchedule) {
+    if (isKnockout) {
+      const { matches: bracketRows } = buildKnockoutBracket(createdId!, parsed.data.playerIds);
+      const { error: bError } = await supabase.from("matches").insert(bracketRows);
+      if (bError) {
+        await supabase.from("tournaments").delete().eq("id", createdId);
+        return { ok: false, error: `Gagal membuat bagan Knockout: ${bError.message}` };
+      }
+    } else if (parsed.data.autoGenerateSchedule) {
       const pairs = generateRoundRobinPairs(parsed.data.playerIds, 1);
       if (pairs.length > 0) {
         const matchRows = pairs.map((pair) => ({
           tournament_id: createdId!,
           home_player_id: pair.home_player_id,
           away_player_id: pair.away_player_id,
+          stage: "group" as const,
           round: pair.round,
         }));
         const { error: mError } = await supabase.from("matches").insert(matchRows);
         if (mError) {
-          return { ok: false, error: `Turnamen dibuat, tapi jadwal gagal di-generate: ${mError.message}` };
+          return {
+            ok: false,
+            error: `Turnamen dibuat, tapi jadwal gagal di-generate: ${mError.message}`,
+          };
         }
       }
     }
 
-    revalidatePath("/");
+    revalidatePath("/dashboard");
     revalidatePath("/tournaments");
     revalidatePath("/recap");
   } catch (err) {
@@ -328,6 +355,8 @@ const updateScoreSchema = z
     tournamentId: z.string().uuid(),
     homeScore: z.number().int().min(0).max(99).nullable(),
     awayScore: z.number().int().min(0).max(99).nullable(),
+    homePenalties: z.number().int().min(0).max(99).nullable().optional(),
+    awayPenalties: z.number().int().min(0).max(99).nullable().optional(),
   })
   .refine(
     (data) =>
@@ -343,6 +372,8 @@ export async function updateMatchScoreAction(input: {
   tournamentId: string;
   homeScore: number | null;
   awayScore: number | null;
+  homePenalties?: number | null;
+  awayPenalties?: number | null;
 }): Promise<ActionResult> {
   try {
     await requireAdmin();
@@ -351,13 +382,53 @@ export async function updateMatchScoreAction(input: {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Skor tidak valid." };
     }
 
-    const hasScore = parsed.data.homeScore !== null && parsed.data.awayScore !== null;
     const supabase = await createClient();
+
+    // Ambil detail match untuk cek apakah knockout & punya next_match_id
+    const { data: existingMatch, error: fetchError } = await supabase
+      .from("matches")
+      .select(
+        "id, stage, home_player_id, away_player_id, next_match_id, next_match_slot"
+      )
+      .eq("id", parsed.data.matchId)
+      .eq("tournament_id", parsed.data.tournamentId)
+      .single();
+
+    if (fetchError || !existingMatch) {
+      return { ok: false, error: fetchError?.message ?? "Pertandingan tidak ditemukan." };
+    }
+
+    const hasScore = parsed.data.homeScore !== null && parsed.data.awayScore !== null;
+    const isKnockout = existingMatch.stage === "knockout";
+    const isDraw = hasScore && parsed.data.homeScore === parsed.data.awayScore;
+
+    let homePenalties: number | null = null;
+    let awayPenalties: number | null = null;
+
+    if (isKnockout && hasScore && isDraw) {
+      homePenalties = parsed.data.homePenalties ?? null;
+      awayPenalties = parsed.data.awayPenalties ?? null;
+      if (homePenalties === null || awayPenalties === null) {
+        return {
+          ok: false,
+          error: "Skor seri di fase Knockout wajib isi skor Adu Penalti.",
+        };
+      }
+      if (homePenalties === awayPenalties) {
+        return {
+          ok: false,
+          error: "Skor Adu Penalti tidak boleh seri.",
+        };
+      }
+    }
+
     const { error } = await supabase
       .from("matches")
       .update({
         home_score: parsed.data.homeScore,
         away_score: parsed.data.awayScore,
+        home_penalties: homePenalties,
+        away_penalties: awayPenalties,
         played_at: hasScore ? new Date().toISOString() : null,
       })
       .eq("id", parsed.data.matchId)
@@ -365,7 +436,32 @@ export async function updateMatchScoreAction(input: {
 
     if (error) return { ok: false, error: error.message };
 
-    revalidatePath("/");
+    // Auto-advance pemenang ke slot match ronde berikutnya (jika knockout)
+    if (isKnockout && existingMatch.next_match_id && existingMatch.next_match_slot) {
+      const winnerId = hasScore
+        ? getMatchWinnerId({
+            home_player_id: existingMatch.home_player_id,
+            away_player_id: existingMatch.away_player_id,
+            home_score: parsed.data.homeScore,
+            away_score: parsed.data.awayScore,
+            home_penalties: homePenalties,
+            away_penalties: awayPenalties,
+          })
+        : null;
+
+      const slotUpdate =
+        existingMatch.next_match_slot === "home"
+          ? { home_player_id: winnerId }
+          : { away_player_id: winnerId };
+
+      await supabase
+        .from("matches")
+        .update(slotUpdate)
+        .eq("id", existingMatch.next_match_id)
+        .eq("tournament_id", parsed.data.tournamentId);
+    }
+
+    revalidatePath("/dashboard");
     revalidatePath("/tournaments");
     revalidatePath(`/tournaments/${parsed.data.tournamentId}`);
     revalidatePath("/recap");

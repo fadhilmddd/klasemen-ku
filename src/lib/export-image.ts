@@ -1,5 +1,6 @@
+import { getKnockoutChampion, getKnockoutRoundName, getTotalBracketRounds } from "./bracket";
 import { formatDateId, formatGoalDiff, formatMonthId, getPlayerDisplayName } from "./format";
-import type { MonthlyRecapData, StandingRow, Tournament } from "./types";
+import type { Match, MonthlyRecapData, Player, StandingRow, Tournament } from "./types";
 
 const COLORS = {
   bg: "#080C14",
@@ -514,4 +515,129 @@ export async function exportMonthlyRecapPng(data: MonthlyRecapData) {
 
   const filename = `rekap-${data.month}.png`;
   return saveOrShareCanvas(canvas, filename, `Rekap Bulanan ${formatMonthId(data.month)}`);
+}
+
+export async function exportKnockoutBracketPng(params: {
+  tournament: Tournament;
+  players: Player[];
+  matches: Match[];
+}) {
+  const { tournament, players, matches } = params;
+  const playerMap = new Map(players.map((p) => [p.id, p]));
+  const knockoutSize = tournament.knockout_size ?? 4;
+  const totalRounds = getTotalBracketRounds(knockoutSize);
+  const champion = getKnockoutChampion(matches, players);
+
+  // Ambil maksimal 6 match terbaru/terpenting (dari Final mundur ke ronde sebelumnya)
+  const importantMatches = matches
+    .filter((m) => m.stage === "knockout" && (m.home_player_id || m.away_player_id))
+    .sort((a, b) => (b.round ?? 0) - (a.round ?? 0) || (a.bracket_position ?? 0) - (b.bracket_position ?? 0))
+    .slice(0, 7);
+
+  const width = 1080;
+  const rowH = 112;
+  const championH = champion ? 130 : 0;
+  const height = Math.max(1100, 320 + championH + importantMatches.length * rowH + 120);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas tidak didukung di browser ini.");
+
+  drawHudBackground(ctx, width, height);
+
+  const pad = 64;
+  const contentW = width - pad * 2;
+
+  ctx.fillStyle = COLORS.primary;
+  ctx.font = "700 44px 'Rajdhani', system-ui, sans-serif";
+  ctx.fillText("KLASEMENKU · KNOCKOUT", pad, 98);
+
+  ctx.fillStyle = COLORS.text;
+  ctx.font = "700 54px 'Rajdhani', system-ui, sans-serif";
+  ctx.fillText(truncateText(ctx, tournament.title.toUpperCase(), contentW), pad, 166);
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "500 26px 'Inter', system-ui, sans-serif";
+  ctx.fillText(
+    `${formatDateId(tournament.date)}  •  ${players.length} Pemain  •  Sistem Gugur`,
+    pad,
+    210
+  );
+
+  let cursorY = 250;
+
+  if (champion) {
+    drawRoundedRect(ctx, pad, cursorY, contentW, 104, 18);
+    ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.5)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = COLORS.warning;
+    ctx.font = "700 22px 'Inter', system-ui, sans-serif";
+    ctx.fillText("🏆 JUARA KNOCKOUT", pad + 28, cursorY + 40);
+
+    ctx.fillStyle = COLORS.text;
+    ctx.font = "700 42px 'Rajdhani', system-ui, sans-serif";
+    ctx.fillText(truncateText(ctx, champion.name.toUpperCase(), contentW - 56), pad + 28, cursorY + 86);
+
+    cursorY += championH;
+  }
+
+  importantMatches.forEach((m) => {
+    drawHudCard(ctx, pad, cursorY, contentW, 92, m.round === totalRounds);
+
+    const roundLabel = getKnockoutRoundName(m.round ?? 1, totalRounds).toUpperCase();
+    const home = m.home_player_id ? playerMap.get(m.home_player_id) : null;
+    const away = m.away_player_id ? playerMap.get(m.away_player_id) : null;
+    const played = m.home_score !== null && m.away_score !== null;
+    const hasPen = m.home_penalties !== null && m.away_penalties !== null;
+
+    ctx.fillStyle = m.round === totalRounds ? COLORS.warning : COLORS.primary;
+    ctx.font = "700 18px 'Inter', system-ui, sans-serif";
+    ctx.fillText(roundLabel, pad + 24, cursorY + 28);
+
+    const scoreText = played
+      ? hasPen
+        ? `${m.home_score} - ${m.away_score} (P ${m.home_penalties}-${m.away_penalties})`
+        : `${m.home_score} - ${m.away_score}`
+      : !away && home
+        ? "BYE"
+        : "VS";
+
+    ctx.fillStyle = COLORS.text;
+    ctx.font = "600 28px 'Inter', system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(
+      truncateText(ctx, home ? getPlayerDisplayName(home) : "TBD", 320),
+      width / 2 - 125,
+      cursorY + 66
+    );
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = played ? COLORS.primary : COLORS.muted;
+    ctx.font = "700 32px 'Rajdhani', system-ui, sans-serif";
+    ctx.fillText(scoreText, width / 2, cursorY + 68);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = COLORS.text;
+    ctx.font = "600 28px 'Inter', system-ui, sans-serif";
+    ctx.fillText(
+      truncateText(ctx, away ? getPlayerDisplayName(away) : !away && home ? "BYE" : "TBD", 320),
+      width / 2 + 125,
+      cursorY + 66
+    );
+
+    cursorY += rowH;
+  });
+
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = "500 22px 'Inter', system-ui, sans-serif";
+  ctx.fillText("Dibuat dengan Klasemenku · Knockout Mode", pad, height - 48);
+
+  const filename = `knockout-${slugify(tournament.title)}-${tournament.date}.png`;
+  return saveOrShareCanvas(canvas, filename, `Knockout ${tournament.title}`);
 }
