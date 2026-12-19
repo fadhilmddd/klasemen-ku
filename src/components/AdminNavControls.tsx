@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { LogIn, LogOut, ShieldCheck } from "lucide-react";
+import { LogIn, LogOut, User } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function AdminNavControls() {
   const user = await getCurrentUser();
-  const isAdmin = Boolean(user);
 
-  if (!isAdmin) {
+  if (!user) {
     return (
       <Link
         href="/login"
@@ -19,11 +18,16 @@ export async function AdminNavControls() {
     );
   }
 
+  const handle = user.email ? user.email.split("@")[0] : "Akun";
+
   return (
     <div className="flex items-center gap-2">
-      <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
-        <ShieldCheck className="size-3.5" />
-        Admin
+      <span
+        title={user.email}
+        className="inline-flex max-w-[110px] items-center gap-1 truncate rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary"
+      >
+        <User className="size-3 shrink-0" />
+        <span className="truncate">{handle}</span>
       </span>
       <form action={signOutAction}>
         <button

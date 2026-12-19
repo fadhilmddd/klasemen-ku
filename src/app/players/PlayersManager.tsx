@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Archive, Check, Pencil, Plus, RotateCcw, User, X } from "lucide-react";
 import {
   createPlayerAction,
@@ -197,19 +198,24 @@ export function PlayersManager({ initialPlayers, isAdmin }: PlayersManagerProps)
                     </div>
                   ) : (
                     <>
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 font-display text-sm font-bold uppercase text-primary">
+                      <Link
+                        href={`/players/${player.id}`}
+                        className="group flex min-w-0 flex-1 items-center gap-3"
+                      >
+                        <div className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-2 font-display text-sm font-bold uppercase text-primary transition-colors group-hover:border-primary/50">
                           {(player.nickname || player.name).slice(0, 2)}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-text">{player.name}</p>
+                          <p className="truncate text-sm font-semibold text-text transition-colors group-hover:text-primary">
+                            {player.name}
+                          </p>
                           {player.nickname && (
                             <p className="truncate text-xs text-text-muted">
                               Panggilan: {player.nickname}
                             </p>
                           )}
                         </div>
-                      </div>
+                      </Link>
 
                       {isAdmin && (
                         <div className="flex shrink-0 items-center gap-1.5">

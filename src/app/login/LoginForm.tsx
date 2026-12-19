@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { Lock, LogIn } from "lucide-react";
 import { signInAction, type AuthActionState } from "@/app/actions/auth";
 
@@ -17,10 +18,10 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
         </div>
         <div>
           <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-text">
-            Login Admin
+            Masuk Akun
           </h1>
           <p className="text-xs text-text-muted">
-            Khusus Host untuk membuat turnamen &amp; input skor.
+            Login untuk mengakses turnamen, klasemen &amp; rekap milikmu.
           </p>
         </div>
       </div>
@@ -37,7 +38,10 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
       )}
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="email" className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+        <label
+          htmlFor="email"
+          className="text-xs font-semibold uppercase tracking-wider text-text-muted"
+        >
           Email
         </label>
         <input
@@ -46,7 +50,7 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
           type="email"
           required
           autoComplete="email"
-          placeholder="admin@email.com"
+          placeholder="kamu@email.com"
           className="h-12 rounded-xl border border-border bg-surface-2 px-3.5 text-sm text-text placeholder:text-text-muted/60 focus:border-primary focus:outline-none"
         />
       </div>
@@ -77,6 +81,13 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
         <LogIn className="size-5" />
         {isPending ? "Memproses..." : "Masuk"}
       </button>
+
+      <p className="text-center text-xs text-text-muted">
+        Belum punya akun?{" "}
+        <Link href="/register" className="font-semibold text-primary hover:underline">
+          Daftar gratis
+        </Link>
+      </p>
     </form>
   );
 }

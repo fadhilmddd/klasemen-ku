@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+const AUTH_ROUTES = new Set(["/login", "/register"]);
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -11,14 +13,24 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const isProtectedRoute = request.nextUrl.pathname.startsWith("/tournaments/new");
+  const pathname = request.nextUrl.pathname;
+  const isAuthRoute = AUTH_ROUTES.has(pathname);
+
   const hasAuthCookie = request.cookies
     .getAll()
     .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
 
-  // Tamu tanpa cookie auth tidak perlu roundtrip Supabase di rute publik
-  if (!hasAuthCookie && !isProtectedRoute) {
-    return supabaseResponse;
+  // Jika belum ada cookie auth sama sekali:
+  if (!hasAuthCookie) {
+    if (isAuthRoute) {
+      return supabaseResponse;
+    }
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    if (pathname !== "/") {
+      loginUrl.searchParams.set("next", pathname);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   const supabase = createServerClient(url, key, {
@@ -36,15 +48,23 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Verifikasi JWT lokal cepat (JWKS) dan refresh token otomatis hanya jika expired
   const { data } = await supabase.auth.getClaims();
   const isAuthenticated = Boolean(data?.claims?.sub);
 
-  if (!isAuthenticated && isProtectedRoute) {
+  if (!isAuthenticated && !isAuthRoute) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("next", request.nextUrl.pathname);
+    if (pathname !== "/") {
+      loginUrl.searchParams.set("next", pathname);
+    }
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (isAuthenticated && isAuthRoute) {
+    const homeUrl = request.nextUrl.clone();
+    homeUrl.pathname = "/";
+    homeUrl.search = "";
+    return NextResponse.redirect(homeUrl);
   }
 
   return supabaseResponse;

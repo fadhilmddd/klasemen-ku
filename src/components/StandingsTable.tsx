@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Trophy } from "lucide-react";
 import { formatGoalDiff, getPlayerDisplayName } from "@/lib/format";
 import type { StandingRow } from "@/lib/types";
@@ -106,7 +107,10 @@ export function StandingsTable({
                       {row.rank}
                     </td>
                     <td className="max-w-[140px] truncate py-3 px-2 font-semibold text-text">
-                      <span className="inline-flex items-center gap-1.5">
+                      <Link
+                        href={`/players/${row.player.id}`}
+                        className="inline-flex max-w-full items-center gap-1.5 transition-colors hover:text-primary"
+                      >
                         {isFirst && (
                           <Trophy
                             className={`size-4 shrink-0 ${
@@ -115,7 +119,7 @@ export function StandingsTable({
                           />
                         )}
                         <span className="truncate">{getPlayerDisplayName(row.player)}</span>
-                      </span>
+                      </Link>
                     </td>
                     <td className="py-3 px-1.5 text-center text-text-muted">{row.played}</td>
                     {expanded && (

@@ -1,8 +1,11 @@
 import type {
+  FormResult,
   Match,
   MonthlyHighlights,
   MonthlyPlayerRow,
   Player,
+  PlayerMatchHistoryItem,
+  PlayerProfileData,
   StandingRow,
   Tournament,
 } from "./types";
@@ -250,5 +253,120 @@ export function calculateMonthlyStandings(params: {
       mostConceded,
     },
     totalMatchesPlayed,
+  };
+}
+
+export function calculatePlayerProfile(params: {
+  player: Player;
+  tournaments: Tournament[];
+  playersByTournament: Map<string, Player[]>;
+  matchesByTournament: Map<string, Match[]>;
+  allPlayersMap: Map<string, Player>;
+}): PlayerProfileData {
+  const { player, tournaments, playersByTournament, matchesByTournament, allPlayersMap } = params;
+
+  let tournamentsPlayed = 0;
+  let championships = 0;
+  let played = 0;
+  let won = 0;
+  let drawn = 0;
+  let lost = 0;
+  let goalsFor = 0;
+  let goalsAgainst = 0;
+
+  const history: PlayerMatchHistoryItem[] = [];
+
+  for (const tournament of tournaments) {
+    const tPlayers = playersByTournament.get(tournament.id) ?? [];
+    if (!tPlayers.some((p) => p.id === player.id)) continue;
+
+    tournamentsPlayed += 1;
+    const tMatches = matchesByTournament.get(tournament.id) ?? [];
+    const playedMatches = tMatches.filter(isMatchPlayed);
+
+    if (tournament.status === "completed" && playedMatches.length > 0) {
+      const tStandings = calculateStandings(tPlayers, tMatches);
+      if (tStandings[0]?.player.id === player.id) {
+        championships += 1;
+      }
+    }
+
+    for (const m of playedMatches) {
+      const isHome = m.home_player_id === player.id;
+      const isAway = m.away_player_id === player.id;
+      if (!isHome && !isAway) continue;
+
+      const playerScore = isHome ? m.home_score! : m.away_score!;
+      const opponentScore = isHome ? m.away_score! : m.home_score!;
+      const opponentId = isHome ? m.away_player_id : m.home_player_id;
+      const opponent = allPlayersMap.get(opponentId);
+
+      let result: FormResult = "D";
+      if (playerScore > opponentScore) {
+        result = "W";
+        won += 1;
+      } else if (playerScore < opponentScore) {
+        result = "L";
+        lost += 1;
+      } else {
+        drawn += 1;
+      }
+
+      played += 1;
+      goalsFor += playerScore;
+      goalsAgainst += opponentScore;
+
+      history.push({
+        matchId: m.id,
+        tournamentId: tournament.id,
+        tournamentTitle: tournament.title,
+        tournamentDate: tournament.date,
+        opponentName: opponent?.name ?? "Pemain",
+        playerScore,
+        opponentScore,
+        result,
+        playedAt: m.played_at ?? m.created_at,
+      });
+    }
+  }
+
+  // Urutkan kronologis (lama -> baru) untuk hitung streak & form 5 match terakhir
+  history.sort((a, b) => new Date(a.playedAt).getTime() - new Date(b.playedAt).getTime());
+
+  let bestWinStreak = 0;
+  let runningWinStreak = 0;
+  for (const item of history) {
+    if (item.result === "W") {
+      runningWinStreak += 1;
+      if (runningWinStreak > bestWinStreak) {
+        bestWinStreak = runningWinStreak;
+      }
+    } else {
+      runningWinStreak = 0;
+    }
+  }
+
+  const currentWinStreak = runningWinStreak;
+  const recentForm = history.slice(-5).map((item) => item.result);
+  const recentMatches = [...history].reverse().slice(0, 20);
+
+  return {
+    player,
+    tournamentsPlayed,
+    championships,
+    played,
+    won,
+    drawn,
+    lost,
+    winRate: played > 0 ? Math.round((won / played) * 100) : 0,
+    goalsFor,
+    goalsAgainst,
+    goalDiff: goalsFor - goalsAgainst,
+    avgGoalsFor: played > 0 ? (goalsFor / played).toFixed(1) : "0.0",
+    avgGoalsAgainst: played > 0 ? (goalsAgainst / played).toFixed(1) : "0.0",
+    recentForm,
+    currentWinStreak,
+    bestWinStreak,
+    recentMatches,
   };
 }

@@ -31,7 +31,7 @@ export async function createPlayerAction(input: {
   nickname?: string;
 }): Promise<ActionResult<Player>> {
   try {
-    await requireAdmin();
+    const user = await requireAdmin();
     const parsed = playerSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Data pemain tidak valid." };
@@ -41,6 +41,7 @@ export async function createPlayerAction(input: {
     const { data, error } = await supabase
       .from("players")
       .insert({
+        owner_id: user.id,
         name: parsed.data.name,
         nickname: parsed.data.nickname,
       })

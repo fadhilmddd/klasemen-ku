@@ -11,7 +11,8 @@ import {
   ShieldAlert,
   Trophy,
 } from "lucide-react";
-import { ShareButton } from "@/components/ShareButton";
+import { ExportImageButton } from "@/components/ExportImageButton";
+import { exportMonthlyRecapPng } from "@/lib/export-image";
 import {
   formatDateId,
   formatGoalDiff,
@@ -71,7 +72,7 @@ export function RecapClient({ data }: RecapClientProps) {
               </option>
             ))}
           </select>
-          <ShareButton path={`/recap?month=${data.month}`} />
+          <ExportImageButton label="PNG" onExport={() => exportMonthlyRecapPng(data)} />
         </div>
       </div>
 
@@ -239,7 +240,12 @@ export function RecapClient({ data }: RecapClientProps) {
                           {row.rank}
                         </td>
                         <td className="max-w-[120px] truncate py-3 px-1.5 font-semibold text-text">
-                          {getPlayerDisplayName(row.player)}
+                          <Link
+                            href={`/players/${row.player.id}`}
+                            className="transition-colors hover:text-primary"
+                          >
+                            {getPlayerDisplayName(row.player)}
+                          </Link>
                         </td>
                         <td className="py-3 px-1 text-center text-xs font-bold text-warning">
                           {row.championships > 0 ? row.championships : "-"}

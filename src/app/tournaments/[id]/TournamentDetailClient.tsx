@@ -28,8 +28,9 @@ import {
   updateMatchScoreAction,
   updateTournamentAction,
 } from "@/app/actions/tournaments";
-import { ShareButton } from "@/components/ShareButton";
+import { ExportImageButton } from "@/components/ExportImageButton";
 import { StandingsTable } from "@/components/StandingsTable";
+import { exportTournamentStandingsPng } from "@/lib/export-image";
 import { formatDateId, getPlayerDisplayName } from "@/lib/format";
 import { isMatchPlayed } from "@/lib/standings";
 import type { Match, Player, StandingRow, Tournament } from "@/lib/types";
@@ -378,7 +379,16 @@ export function TournamentDetailClient({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <ShareButton path={`/tournaments/${tournament.id}`} />
+            <ExportImageButton
+              label="PNG"
+              onExport={() =>
+                exportTournamentStandingsPng({
+                  tournament,
+                  standings,
+                  playedMatchCount: playedMatches.length,
+                })
+              }
+            />
             {isAdmin && (
               <button
                 type="button"

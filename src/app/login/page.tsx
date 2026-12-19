@@ -1,13 +1,12 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { PageSkeleton } from "@/components/LoadingSkeleton";
 import { getCurrentUser } from "@/lib/auth";
 import { LoginForm } from "./LoginForm";
 
 export const metadata = {
-  title: "Login Admin",
+  title: "Masuk",
 };
 
 interface LoginPageProps {
@@ -23,24 +22,19 @@ async function LoginContent({ searchParams }: LoginPageProps) {
   const resolved = await searchParams;
   return (
     <main className="flex flex-1 flex-col justify-center gap-5 py-8">
-      <div className="flex items-center justify-between">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-text-muted transition-colors hover:text-primary"
-        >
-          <ArrowLeft className="size-4" />
-          Kembali ke Klasemen
-        </Link>
-        <span className="font-display text-lg font-bold uppercase tracking-wider text-primary">
-          Klasemenku
-        </span>
+      <div className="flex flex-col items-center gap-1 text-center">
+        <div className="flex items-center gap-2">
+          <Trophy className="size-6 text-primary" />
+          <span className="font-display text-3xl font-bold uppercase tracking-wider text-text">
+            Klasemenku
+          </span>
+        </div>
+        <p className="text-xs text-text-muted">
+          Rekap turnamen PES tongkrongan · Privat per akun
+        </p>
       </div>
 
       <LoginForm nextPath={resolved.next} />
-
-      <p className="text-center text-xs text-text-muted">
-        Penonton &amp; pemain tidak perlu login untuk melihat klasemen dan rekap bulanan.
-      </p>
     </main>
   );
 }

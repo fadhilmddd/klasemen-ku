@@ -1,10 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMonthKey, getMonthDateRange, isValidMonthKey } from "./format";
-import { calculateMonthlyStandings, calculateStandings, isMatchPlayed } from "./standings";
+import {
+  calculateMonthlyStandings,
+  calculatePlayerProfile,
+  calculateStandings,
+  isMatchPlayed,
+} from "./standings";
 import type {
   Match,
   MonthlyRecapData,
   Player,
+  PlayerProfileData,
   Tournament,
   TournamentDetail,
   TournamentSummary,
@@ -258,4 +264,65 @@ export async function getMonthlyRecapData(requestedMonth?: string): Promise<Mont
     highlights,
     totalMatchesPlayed,
   };
+}
+
+export async function getPlayerProfile(playerId: string): Promise<PlayerProfileData | null> {
+  const supabase = await createClient();
+
+  const { data: player, error: pError } = await supabase
+    .from("players")
+    .select("id, name, nickname, is_active, created_at")
+    .eq("id", playerId)
+    .maybeSingle();
+
+  if (pError) throw new Error(pError.message);
+  if (!player) return null;
+
+  const [tournamentsRes, tpRes, matchesRes, allPlayersRes] = await Promise.all([
+    supabase
+      .from("tournaments")
+      .select("id, title, date, status, created_by, created_at")
+      .order("date", { ascending: false }),
+    supabase.from("tournament_players").select("tournament_id, player_id"),
+    supabase
+      .from("matches")
+      .select(
+        "id, tournament_id, home_player_id, away_player_id, home_score, away_score, round, played_at, created_at"
+      ),
+    supabase.from("players").select("id, name, nickname, is_active, created_at"),
+  ]);
+
+  if (tournamentsRes.error) throw new Error(tournamentsRes.error.message);
+  if (tpRes.error) throw new Error(tpRes.error.message);
+  if (matchesRes.error) throw new Error(matchesRes.error.message);
+  if (allPlayersRes.error) throw new Error(allPlayersRes.error.message);
+
+  const allPlayersMap = new Map<string, Player>();
+  for (const p of (allPlayersRes.data ?? []) as Player[]) {
+    allPlayersMap.set(p.id, p);
+  }
+
+  const playersByTournament = new Map<string, Player[]>();
+  for (const row of tpRes.data ?? []) {
+    const p = allPlayersMap.get(row.player_id);
+    if (!p) continue;
+    const arr = playersByTournament.get(row.tournament_id) ?? [];
+    arr.push(p);
+    playersByTournament.set(row.tournament_id, arr);
+  }
+
+  const matchesByTournament = new Map<string, Match[]>();
+  for (const m of (matchesRes.data ?? []) as Match[]) {
+    const arr = matchesByTournament.get(m.tournament_id) ?? [];
+    arr.push(m);
+    matchesByTournament.set(m.tournament_id, arr);
+  }
+
+  return calculatePlayerProfile({
+    player: player as Player,
+    tournaments: (tournamentsRes.data ?? []) as Tournament[],
+    playersByTournament,
+    matchesByTournament,
+    allPlayersMap,
+  });
 }

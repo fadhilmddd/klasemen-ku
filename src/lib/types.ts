@@ -94,3 +94,37 @@ export interface MonthlyRecapData {
   highlights: MonthlyHighlights;
   totalMatchesPlayed: number;
 }
+
+export type FormResult = "W" | "D" | "L";
+
+export interface PlayerMatchHistoryItem {
+  matchId: string;
+  tournamentId: string;
+  tournamentTitle: string;
+  tournamentDate: string;
+  opponentName: string;
+  playerScore: number;
+  opponentScore: number;
+  result: FormResult;
+  playedAt: string;
+}
+
+export interface PlayerProfileData {
+  player: Player;
+  tournamentsPlayed: number;
+  championships: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  winRate: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  avgGoalsFor: string;
+  avgGoalsAgainst: string;
+  recentForm: FormResult[]; // kronologis (paling kanan = terbaru), max 5
+  currentWinStreak: number;
+  bestWinStreak: number;
+  recentMatches: PlayerMatchHistoryItem[]; // terbaru di atas, max 20
+}
