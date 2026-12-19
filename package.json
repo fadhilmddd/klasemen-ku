@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare deploy"
+    "cf:deploy": "wrangler deploy",
+    "cf:deploy:dev": "wrangler deploy --env dev"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

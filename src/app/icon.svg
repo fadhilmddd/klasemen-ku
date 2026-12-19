@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#080C14" />
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#1F2937" stroke-width="2" />
+  <!-- HUD Corner Ticks -->
+  <path d="M10 18V10H18" stroke="#C6FF00" stroke-width="3" stroke-linecap="square" />
+  <path d="M46 10H54V18" stroke="#C6FF00" stroke-width="3" stroke-linecap="square" />
+  <path d="M10 46V54H18" stroke="#C6FF00" stroke-width="3" stroke-linecap="square" />
+  <path d="M46 54H54V46" stroke="#C6FF00" stroke-width="3" stroke-linecap="square" />
+  <!-- Stylized K -->
+  <path d="M21 18H28V30L39 18H47L35 31.5L48 46H39.5L28 33V46H21V18Z" fill="#C6FF00" />
+</svg>

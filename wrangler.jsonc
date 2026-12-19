@@ -18,7 +18,24 @@
     "enabled": true
   },
   "vars": {
+    "NEXT_PUBLIC_APP_ENV": "prod",
     "NEXT_PUBLIC_SUPABASE_URL": "https://loocuuyhtnpcikvvznzw.supabase.co",
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_rh-hQz9Xh_5HHVtiGPJORw_GQ-562Oa"
+  },
+  "env": {
+    "dev": {
+      "name": "klasemenku-dev",
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "klasemenku-dev"
+        }
+      ],
+      "vars": {
+        "NEXT_PUBLIC_APP_ENV": "dev",
+        "NEXT_PUBLIC_SUPABASE_URL": "https://loocuuyhtnpcikvvznzw.supabase.co",
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_rh-hQz9Xh_5HHVtiGPJORw_GQ-562Oa"
+      }
+    }
   }
 }

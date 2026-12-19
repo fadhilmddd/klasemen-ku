@@ -22,12 +22,19 @@ export function PersistentHeader({ authSlot }: { authSlot: React.ReactNode }) {
     <header className="flex flex-col gap-4 pb-5 pt-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link
-            href="/"
-            className="font-display text-3xl font-bold uppercase leading-none tracking-wide text-text transition-colors hover:text-primary"
-          >
-            Klasemenku
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/"
+              className="font-display text-3xl font-bold uppercase leading-none tracking-wide text-text transition-colors hover:text-primary"
+            >
+              Klasemenku
+            </Link>
+            {process.env.NEXT_PUBLIC_APP_ENV === "dev" && (
+              <span className="rounded-md border border-warning/50 bg-warning/15 px-1.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-wider text-warning">
+                DEV
+              </span>
+            )}
+          </div>
           <p className="mt-1 truncate text-xs text-text-muted">{current.subtitle}</p>
         </div>
 
