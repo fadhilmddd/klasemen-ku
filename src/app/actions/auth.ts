@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -48,6 +49,11 @@ export async function signInAction(
   });
 
   if (error) {
+    if (error.message.toLowerCase().includes("email not confirmed")) {
+      return {
+        error: "Email lo belum terverifikasi. Cek inbox email lo dulu ya sebelum masuk.",
+      };
+    }
     return { error: "Email atau password salah." };
   }
 
@@ -56,7 +62,7 @@ export async function signInAction(
   const nextPath =
     parsed.data.next && parsed.data.next.startsWith("/") && !parsed.data.next.startsWith("//")
       ? parsed.data.next
-      : "/";
+      : "/dashboard";
 
   redirect(nextPath);
 }
@@ -75,28 +81,33 @@ export async function signUpAction(
     return { error: parsed.error.issues[0]?.message ?? "Input tidak valid." };
   }
 
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? (host?.includes("localhost") ? "http" : "https");
+  const emailRedirectTo = host ? `${proto}://${host}/auth/callback` : undefined;
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
+    options: emailRedirectTo ? { emailRedirectTo } : undefined,
   });
 
   if (error) {
     if (error.message.toLowerCase().includes("already registered")) {
-      return { error: "Email ini sudah terdaftar. Silakan login." };
+      return { error: "Email ini sudah terdaftar. Langsung login aja." };
     }
     return { error: error.message };
   }
 
-  // Jika email confirmation dimatikan di Supabase, session langsung aktif
   if (data.session) {
     revalidatePath("/", "layout");
-    redirect("/");
+    redirect("/dashboard");
   }
 
   return {
     success:
-      "Akun berhasil dibuat! Silakan cek kotak masuk email kamu untuk verifikasi, lalu login.",
+      "Akun berhasil dibuat! Cek inbox email lo buat klik link verifikasi, abis itu langsung masuk.",
   };
 }
 
@@ -104,5 +115,5 @@ export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
-  redirect("/login");
+  redirect("/");
 }

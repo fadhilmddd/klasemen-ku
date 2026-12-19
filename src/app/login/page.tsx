@@ -16,7 +16,7 @@ interface LoginPageProps {
 async function LoginContent({ searchParams }: LoginPageProps) {
   const user = await getCurrentUser();
   if (user) {
-    redirect("/");
+    redirect("/dashboard");
   }
 
   const resolved = await searchParams;

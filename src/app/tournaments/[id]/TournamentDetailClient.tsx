@@ -356,7 +356,7 @@ export function TournamentDetailClient({
                 <ArrowLeft className="size-4" />
               </Link>
               <Link
-                href="/"
+                href="/dashboard"
                 className="font-display text-2xl font-bold uppercase leading-none tracking-wide text-text"
               >
                 Klasemenku

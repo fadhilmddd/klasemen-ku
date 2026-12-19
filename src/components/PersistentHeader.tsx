@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const MAIN_ROUTES: Array<{ href: string; label: string; subtitle: string }> = [
-  { href: "/", label: "Beranda", subtitle: "Rekap turnamen PES rumahan · Format Grup" },
+  { href: "/dashboard", label: "Beranda", subtitle: "Rekap turnamen PES rumahan · Format Grup" },
   { href: "/tournaments", label: "Turnamen", subtitle: "Semua sesi turnamen PES format grup" },
   { href: "/recap", label: "Rekap", subtitle: "Akumulasi performa & statistik bulanan" },
   { href: "/players", label: "Pemain", subtitle: "Master pemain tongkrongan lintas turnamen" },
@@ -24,7 +24,7 @@ export function PersistentHeader({ authSlot }: { authSlot: React.ReactNode }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Link
-              href="/"
+              href="/dashboard"
               className="font-display text-3xl font-bold uppercase leading-none tracking-wide text-text transition-colors hover:text-primary"
             >
               Klasemenku

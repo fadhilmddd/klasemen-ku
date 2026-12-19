@@ -12,7 +12,7 @@ export const metadata = {
 async function RegisterContent() {
   const user = await getCurrentUser();
   if (user) {
-    redirect("/");
+    redirect("/dashboard");
   }
 
   return (
