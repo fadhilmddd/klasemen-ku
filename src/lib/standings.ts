@@ -1,0 +1,254 @@
+import type {
+  Match,
+  MonthlyHighlights,
+  MonthlyPlayerRow,
+  Player,
+  StandingRow,
+  Tournament,
+} from "./types";
+
+export function isMatchPlayed(match: Pick<Match, "home_score" | "away_score">): boolean {
+  return match.home_score !== null && match.away_score !== null;
+}
+
+/**
+ * Menghitung klasemen turnamen berdasarkan aturan PRD bagian 4.5:
+ * Menang = 3, Seri = 1, Kalah = 0.
+ * Tie-breaker: Poin -> Selisih Gol (SG) -> Gol Masuk (GM) -> Kemenangan (M) -> Nama A-Z.
+ */
+export function calculateStandings(players: Player[], matches: Match[]): StandingRow[] {
+  const map = new Map<string, Omit<StandingRow, "rank">>();
+
+  for (const player of players) {
+    map.set(player.id, {
+      player,
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      goalDiff: 0,
+      points: 0,
+    });
+  }
+
+  for (const match of matches) {
+    if (!isMatchPlayed(match)) continue;
+    const home = map.get(match.home_player_id);
+    const away = map.get(match.away_player_id);
+    if (!home || !away) continue;
+
+    const hs = match.home_score!;
+    const as = match.away_score!;
+
+    home.played += 1;
+    away.played += 1;
+    home.goalsFor += hs;
+    home.goalsAgainst += as;
+    away.goalsFor += as;
+    away.goalsAgainst += hs;
+
+    if (hs > as) {
+      home.won += 1;
+      home.points += 3;
+      away.lost += 1;
+    } else if (hs < as) {
+      away.won += 1;
+      away.points += 3;
+      home.lost += 1;
+    } else {
+      home.drawn += 1;
+      away.drawn += 1;
+      home.points += 1;
+      away.points += 1;
+    }
+  }
+
+  const rows = Array.from(map.values()).map((row) => ({
+    ...row,
+    goalDiff: row.goalsFor - row.goalsAgainst,
+  }));
+
+  rows.sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    if (b.goalDiff !== a.goalDiff) return b.goalDiff - a.goalDiff;
+    if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+    if (b.won !== a.won) return b.won - a.won;
+    return a.player.name.localeCompare(b.player.name, "id");
+  });
+
+  return rows.map((row, index) => ({
+    ...row,
+    rank: index + 1,
+  }));
+}
+
+/**
+ * Menghasilkan pasangan jadwal round-robin (semua peserta ketemu semua 1x)
+ * menggunakan circle method agar distribusi ronde rapi.
+ */
+export function generateRoundRobinPairs(
+  playerIds: string[],
+  startRound = 1
+): Array<{ home_player_id: string; away_player_id: string; round: number }> {
+  if (playerIds.length < 2) return [];
+
+  const list: Array<string | null> = [...playerIds];
+  if (list.length % 2 !== 0) {
+    list.push(null); // bye
+  }
+
+  const n = list.length;
+  const totalRounds = n - 1;
+  const half = n / 2;
+  const pairs: Array<{ home_player_id: string; away_player_id: string; round: number }> = [];
+
+  for (let r = 0; r < totalRounds; r++) {
+    const roundNumber = startRound + r;
+    for (let i = 0; i < half; i++) {
+      const p1 = list[i];
+      const p2 = list[n - 1 - i];
+      if (!p1 || !p2) continue;
+      // Tukar posisi home/away selang-seling agar seimbang
+      if ((r + i) % 2 === 0) {
+        pairs.push({ home_player_id: p1, away_player_id: p2, round: roundNumber });
+      } else {
+        pairs.push({ home_player_id: p2, away_player_id: p1, round: roundNumber });
+      }
+    }
+
+    // Rotasi semua elemen kecuali indeks 0
+    const last = list.pop()!;
+    list.splice(1, 0, last);
+  }
+
+  return pairs;
+}
+
+export function calculateMonthlyStandings(params: {
+  tournaments: Tournament[];
+  playersByTournament: Map<string, Player[]>;
+  matchesByTournament: Map<string, Match[]>;
+}): { standings: MonthlyPlayerRow[]; highlights: MonthlyHighlights; totalMatchesPlayed: number } {
+  const { tournaments, playersByTournament, matchesByTournament } = params;
+  const agg = new Map<string, Omit<MonthlyPlayerRow, "rank" | "winRate">>();
+  let totalMatchesPlayed = 0;
+
+  for (const tournament of tournaments) {
+    const tPlayers = playersByTournament.get(tournament.id) ?? [];
+    const tMatches = matchesByTournament.get(tournament.id) ?? [];
+    const playedMatches = tMatches.filter(isMatchPlayed);
+    totalMatchesPlayed += playedMatches.length;
+
+    const tStandings = calculateStandings(tPlayers, tMatches);
+    const championId =
+      tournament.status === "completed" && playedMatches.length > 0 && tStandings.length > 0
+        ? tStandings[0].player.id
+        : null;
+
+    for (const row of tStandings) {
+      const existing = agg.get(row.player.id) ?? {
+        player: row.player,
+        tournamentsPlayed: 0,
+        championships: 0,
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        goalDiff: 0,
+        points: 0,
+      };
+
+      existing.tournamentsPlayed += 1;
+      if (championId === row.player.id) {
+        existing.championships += 1;
+      }
+      existing.played += row.played;
+      existing.won += row.won;
+      existing.drawn += row.drawn;
+      existing.lost += row.lost;
+      existing.goalsFor += row.goalsFor;
+      existing.goalsAgainst += row.goalsAgainst;
+      existing.goalDiff = existing.goalsFor - existing.goalsAgainst;
+      existing.points += row.points;
+
+      agg.set(row.player.id, existing);
+    }
+  }
+
+  const rows = Array.from(agg.values()).map((row) => ({
+    ...row,
+    winRate: row.played > 0 ? Math.round((row.won / row.played) * 100) : 0,
+  }));
+
+  rows.sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    if (b.goalDiff !== a.goalDiff) return b.goalDiff - a.goalDiff;
+    if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+    if (b.championships !== a.championships) return b.championships - a.championships;
+    return a.player.name.localeCompare(b.player.name, "id");
+  });
+
+  const standings: MonthlyPlayerRow[] = rows.map((row, idx) => ({
+    ...row,
+    rank: idx + 1,
+  }));
+
+  const playedRows = standings.filter((r) => r.played > 0);
+  const bestPlayer = playedRows[0]
+    ? {
+        playerName: playedRows[0].player.name,
+        valueLabel: `${playedRows[0].points} PTS`,
+        subLabel: `${playedRows[0].won}M · ${playedRows[0].winRate}% WR`,
+      }
+    : null;
+
+  const titlesSorted = [...standings]
+    .filter((r) => r.championships > 0)
+    .sort((a, b) => b.championships - a.championships || b.points - a.points);
+  const mostTitles = titlesSorted[0]
+    ? {
+        playerName: titlesSorted[0].player.name,
+        valueLabel: `${titlesSorted[0].championships}x Juara`,
+        subLabel: `dari ${titlesSorted[0].tournamentsPlayed} turnamen`,
+      }
+    : null;
+
+  const scorersSorted = [...playedRows].sort(
+    (a, b) => b.goalsFor - a.goalsFor || a.played - b.played || b.points - a.points
+  );
+  const topScorer =
+    scorersSorted[0] && scorersSorted[0].goalsFor > 0
+      ? {
+          playerName: scorersSorted[0].player.name,
+          valueLabel: `${scorersSorted[0].goalsFor} Gol`,
+          subLabel: `${scorersSorted[0].played} main`,
+        }
+      : null;
+
+  const concededSorted = [...playedRows].sort(
+    (a, b) => b.goalsAgainst - a.goalsAgainst || a.goalDiff - b.goalDiff
+  );
+  const mostConceded =
+    concededSorted[0] && concededSorted[0].goalsAgainst > 0
+      ? {
+          playerName: concededSorted[0].player.name,
+          valueLabel: `${concededSorted[0].goalsAgainst} Kebobolan`,
+          subLabel: `${concededSorted[0].played} main`,
+        }
+      : null;
+
+  return {
+    standings,
+    highlights: {
+      bestPlayer,
+      mostTitles,
+      topScorer,
+      mostConceded,
+    },
+    totalMatchesPlayed,
+  };
+}

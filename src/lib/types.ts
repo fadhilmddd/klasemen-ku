@@ -1,0 +1,96 @@
+export type TournamentStatus = "ongoing" | "completed";
+
+export interface Player {
+  id: string;
+  name: string;
+  nickname: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Tournament {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  status: TournamentStatus;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface Match {
+  id: string;
+  tournament_id: string;
+  home_player_id: string;
+  away_player_id: string;
+  home_score: number | null;
+  away_score: number | null;
+  round: number | null;
+  played_at: string | null;
+  created_at: string;
+}
+
+export interface StandingRow {
+  rank: number;
+  player: Player;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  points: number;
+}
+
+export interface TournamentSummary extends Tournament {
+  playerCount: number;
+  playedMatchCount: number;
+  totalMatchCount: number;
+  leaderName: string | null;
+  championName: string | null;
+}
+
+export interface TournamentDetail {
+  tournament: Tournament;
+  players: Player[];
+  matches: Match[];
+  standings: StandingRow[];
+}
+
+export interface MonthlyPlayerRow {
+  rank: number;
+  player: Player;
+  tournamentsPlayed: number;
+  championships: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  points: number;
+  winRate: number; // 0 - 100
+}
+
+export interface MonthlyHighlight {
+  playerName: string;
+  valueLabel: string;
+  subLabel?: string;
+}
+
+export interface MonthlyHighlights {
+  bestPlayer: MonthlyHighlight | null;
+  mostTitles: MonthlyHighlight | null;
+  topScorer: MonthlyHighlight | null;
+  mostConceded: MonthlyHighlight | null;
+}
+
+export interface MonthlyRecapData {
+  month: string; // YYYY-MM
+  availableMonths: string[];
+  tournaments: TournamentSummary[];
+  standings: MonthlyPlayerRow[];
+  highlights: MonthlyHighlights;
+  totalMatchesPlayed: number;
+}
