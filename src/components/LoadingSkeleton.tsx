@@ -11,3 +11,12 @@ export function PageSkeleton() {
     </div>
   );
 }
+
+export function ContentSkeleton() {
+  return (
+    <div className="flex flex-1 flex-col gap-4 pb-10">
+      <div className="h-56 w-full animate-pulse rounded-xl border border-border bg-surface" />
+      <div className="h-24 w-full animate-pulse rounded-xl border border-border bg-surface" />
+    </div>
+  );
+}

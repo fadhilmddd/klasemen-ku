@@ -1,5 +1,8 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Inter, Rajdhani } from "next/font/google";
+import { AdminNavControls } from "@/components/AdminNavControls";
+import { PersistentHeader } from "@/components/PersistentHeader";
 import "./globals.css";
 
 const inter = Inter({
@@ -31,7 +34,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${inter.variable} ${rajdhani.variable} h-full antialiased`}>
       <body className="min-h-full">
-        <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-4">{children}</div>
+        <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col px-4">
+          <Suspense fallback={null}>
+            <PersistentHeader
+              authSlot={
+                <Suspense
+                  fallback={
+                    <div className="size-10 animate-pulse rounded-xl border border-border bg-surface" />
+                  }
+                >
+                  <AdminNavControls />
+                </Suspense>
+              }
+            />
+          </Suspense>
+          {children}
+        </div>
       </body>
     </html>
   );

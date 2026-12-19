@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import { AppNav } from "@/components/AppNav";
-import { PageSkeleton } from "@/components/LoadingSkeleton";
+import { ContentSkeleton } from "@/components/LoadingSkeleton";
 import { getCurrentUser } from "@/lib/auth";
 import { getPlayers } from "@/lib/queries";
 import { PlayersManager } from "./PlayersManager";
@@ -15,11 +14,6 @@ async function PlayersContent() {
 
   return (
     <main className="flex flex-1 flex-col gap-5">
-      <AppNav
-        active="players"
-        isAdmin={isAdmin}
-        subtitle="Master pemain tongkrongan untuk rekap bulanan"
-      />
       <PlayersManager initialPlayers={players} isAdmin={isAdmin} />
     </main>
   );
@@ -27,7 +21,7 @@ async function PlayersContent() {
 
 export default function PlayersPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<ContentSkeleton />}>
       <PlayersContent />
     </Suspense>
   );

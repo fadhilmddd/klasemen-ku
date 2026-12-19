@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Trophy,
 } from "lucide-react";
+import { ShareButton } from "@/components/ShareButton";
 import {
   formatDateId,
   formatGoalDiff,
@@ -51,24 +52,27 @@ export function RecapClient({ data }: RecapClientProps) {
 
   return (
     <div className="flex flex-col gap-5 pb-12">
-      {/* Selector Bulan */}
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5">
+      {/* Selector Bulan + Share */}
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
           <Calendar className="size-4 text-primary" />
           <span>Periode</span>
         </div>
-        <select
-          aria-label="Pilih bulan rekap"
-          value={data.month}
-          onChange={(e) => router.push(`/recap?month=${e.target.value}`)}
-          className="h-10 rounded-xl border border-border bg-surface-2 px-3 font-display text-base font-bold uppercase tracking-wider text-text focus:border-primary focus:outline-none"
-        >
-          {data.availableMonths.map((m) => (
-            <option key={m} value={m}>
-              {formatMonthId(m)}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Pilih bulan rekap"
+            value={data.month}
+            onChange={(e) => router.push(`/recap?month=${e.target.value}`)}
+            className="h-10 rounded-xl border border-border bg-surface-2 px-3 font-display text-base font-bold uppercase tracking-wider text-text focus:border-primary focus:outline-none"
+          >
+            {data.availableMonths.map((m) => (
+              <option key={m} value={m}>
+                {formatMonthId(m)}
+              </option>
+            ))}
+          </select>
+          <ShareButton path={`/recap?month=${data.month}`} />
+        </div>
       </div>
 
       {data.tournaments.length === 0 ? (

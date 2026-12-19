@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import { AppNav } from "@/components/AppNav";
-import { PageSkeleton } from "@/components/LoadingSkeleton";
+import { ContentSkeleton } from "@/components/LoadingSkeleton";
 import { getCurrentUser } from "@/lib/auth";
 import { getTournamentSummaries } from "@/lib/queries";
 import { TournamentsListClient } from "./TournamentsListClient";
@@ -15,11 +14,6 @@ async function TournamentsContent() {
 
   return (
     <main className="flex flex-1 flex-col gap-5">
-      <AppNav
-        active="tournaments"
-        isAdmin={isAdmin}
-        subtitle="Semua sesi turnamen PES format grup"
-      />
       <TournamentsListClient tournaments={tournaments} isAdmin={isAdmin} />
     </main>
   );
@@ -27,7 +21,7 @@ async function TournamentsContent() {
 
 export default function TournamentsPage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<ContentSkeleton />}>
       <TournamentsContent />
     </Suspense>
   );

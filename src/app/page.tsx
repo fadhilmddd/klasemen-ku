@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, Calendar, Plus, Trophy, Users } from "lucide-react";
-import { AppNav } from "@/components/AppNav";
-import { PageSkeleton } from "@/components/LoadingSkeleton";
+import { ContentSkeleton } from "@/components/LoadingSkeleton";
 import { StandingsTable } from "@/components/StandingsTable";
 import { getCurrentUser } from "@/lib/auth";
 import { formatDateId, formatMonthId, getCurrentMonthKey } from "@/lib/format";
@@ -34,12 +33,6 @@ async function HomeContent() {
 
   return (
     <main className={`flex flex-1 flex-col gap-5 ${isAdmin ? "pb-28" : "pb-10"}`}>
-      <AppNav
-        active="home"
-        isAdmin={isAdmin}
-        subtitle="Rekap turnamen PES rumahan · Format Grup"
-      />
-
       {featuredDetail ? (
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
@@ -175,7 +168,7 @@ async function HomeContent() {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<ContentSkeleton />}>
       <HomeContent />
     </Suspense>
   );

@@ -7,8 +7,17 @@ export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-  // Lewati refresh session jika env belum terisi (misal saat lokal tanpa .env)
   if (!url || !key) {
+    return supabaseResponse;
+  }
+
+  const isProtectedRoute = request.nextUrl.pathname.startsWith("/tournaments/new");
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+
+  // Tamu tanpa cookie auth tidak perlu roundtrip Supabase di rute publik
+  if (!hasAuthCookie && !isProtectedRoute) {
     return supabaseResponse;
   }
 
@@ -27,13 +36,11 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Memicu refresh token Supabase Auth bila diperlukan
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Verifikasi JWT lokal cepat (JWKS) dan refresh token otomatis hanya jika expired
+  const { data } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(data?.claims?.sub);
 
-  // Proteksi rute khusus Admin
-  if (!user && request.nextUrl.pathname.startsWith("/tournaments/new")) {
+  if (!isAuthenticated && isProtectedRoute) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", request.nextUrl.pathname);
