@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Minus,
+  Pencil,
   Plus,
   RotateCcw,
   Settings2,
@@ -427,6 +428,62 @@ export function TournamentDetailClient({
             Rekap Bulan
           </Link>
         </nav>
+
+        {/* Bar Aksi Cepat Admin: Edit, Selesaikan/Buka, Hapus */}
+        {isAdmin && (
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditTitle(tournament.title);
+                setEditDate(tournament.date);
+                setConfirmDelete(false);
+                setShowSettingsSheet(true);
+              }}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface text-xs font-semibold text-text-muted transition-colors hover:border-primary/50 hover:text-primary"
+            >
+              <Pencil className="size-3.5" />
+              Edit
+            </button>
+
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={handleToggleStatus}
+              className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors disabled:opacity-50 ${
+                isOngoing
+                  ? "border-primary/40 bg-primary/15 text-primary hover:bg-primary/25"
+                  : "border-border bg-surface text-text-muted hover:border-primary/50 hover:text-text"
+              }`}
+            >
+              {isOngoing ? (
+                <>
+                  <CheckCircle2 className="size-3.5" />
+                  Selesaikan
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="size-3.5" />
+                  Buka Lagi
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditTitle(tournament.title);
+                setEditDate(tournament.date);
+                setConfirmDelete(true);
+                setShowSettingsSheet(true);
+              }}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-danger/30 bg-danger/10 text-xs font-semibold text-danger transition-colors hover:bg-danger/20"
+            >
+              <Trash2 className="size-3.5" />
+              Hapus
+            </button>
+          </div>
+        )}
       </header>
 
       {feedback && (

@@ -163,7 +163,10 @@ export async function toggleTournamentStatusAction(input: {
   }
 }
 
-export async function deleteTournamentAction(id: string): Promise<ActionResult> {
+export async function deleteTournamentAction(
+  id: string,
+  shouldRedirect = true
+): Promise<ActionResult> {
   try {
     await requireAdmin();
     const supabase = await createClient();
@@ -177,7 +180,10 @@ export async function deleteTournamentAction(id: string): Promise<ActionResult> 
     return { ok: false, error: err instanceof Error ? err.message : "Gagal menghapus turnamen." };
   }
 
-  redirect("/tournaments");
+  if (shouldRedirect) {
+    redirect("/tournaments");
+  }
+  return { ok: true };
 }
 
 export async function addParticipantToTournamentAction(input: {
