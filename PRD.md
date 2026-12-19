@@ -315,7 +315,7 @@ erDiagram
 2. **GitHub Actions Pipeline (`.github/workflows/ci-cd.yml`):**
    - **`quality` (Push & PR ke `main`):** `npm ci` → `npm run lint` → `npm run typecheck` → `npm run build`.
    - **`docker` (setelah `quality`):** Validasi build image pada PR; otomatis build & push image (`latest` + short SHA) ke GitHub Container Registry (`ghcr.io`) saat merge/push ke `main`.
-   - **`migrate` (Push ke `main`):** Otomatis menjalankan `supabase link` & `supabase db push` untuk menerapkan file migrasi di `supabase/migrations/`.
+   - **`migrate` (Push ke `main`):** Otomatis menjalankan `supabase link` & `supabase db push --remote` untuk menerapkan file migrasi di `supabase/migrations/`.
    - **`deploy` (Opsional, Push ke `main`):** Aktif jika repository variable `DEPLOY_ENABLED=true`; melakukan `docker pull` dan restart container di server/VPS via SSH.
 
 3. **Konfigurasi GitHub Repository (Variables & Secrets):**

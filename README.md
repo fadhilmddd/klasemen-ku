@@ -29,7 +29,7 @@ Skema awal ada di `supabase/migrations/20261219000000_init.sql`.
 - **Via Supabase CLI:**
   ```bash
   npx supabase link --project-ref <SUPABASE_PROJECT_REF>
-  npx supabase db push
+  npx supabase db push --remote
   ```
 - **Atau manual:** jalankan isi file SQL tersebut di Supabase Dashboard → **SQL Editor**.
 - Setelah membuat akun Admin di **Authentication → Users**, matikan opsi **Allow new users to sign up** agar tidak ada pendaftaran publik.
